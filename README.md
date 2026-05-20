@@ -89,28 +89,6 @@ python optimize_accuracy.py --dataset-dir dataset --output-dir optimized_results
 
 注意：该脚本会用标签选择最佳配置，适合写成“调优后结果”或“分类验证结果”，不要表述为完全无标签模型选择。
 
-## 小论文
-
-小论文文件为：
-
-```text
-course_paper.tex
-```
-
-使用 XeLaTeX 编译：
-
-```powershell
-xelatex course_paper.tex
-```
-
-论文中的 Git 仓库链接目前是占位符：
-
-```text
-https://github.com/your-name/your-repository
-```
-
-上传仓库后，把 `course_paper.tex` 中的占位链接替换为真实仓库地址。
-
 ## 数据集说明
 
 当前 `dataset/` 中包含：
@@ -123,21 +101,3 @@ https://github.com/your-name/your-repository
 
 代码默认读取 `.mat` 文件中的 `fea` 作为特征矩阵，`gnd` 作为标签向量。标签仅用于最终计算 ACC、NMI、ARI，不参与 MRFS 无监督特征选择训练。
 
-## Git 提交建议
-
-建议提交：
-
-- 源码：`*.py`
-- 小论文：`course_paper.tex`
-- 说明文档：`README.md`
-- 依赖：`requirements.txt`
-- 数据集：如课程要求允许上传，可提交 `dataset/`
-
-不建议提交：
-
-- `results/`
-- `paper_results/`
-- `tuned_results/`
-- `__pycache__/`
-- `.idea/`
-- LaTeX 编译中间文件
