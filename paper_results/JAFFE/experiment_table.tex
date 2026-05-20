@@ -1,0 +1,27 @@
+\begin{table}[htbp]
+\centering
+\caption{不同特征选择方法在不同特征数下的聚类性能对比}
+\label{tab:clustering_results}
+\begin{tabular}{llrrrr}
+\toprule
+Method & Top-$k$ & ACC & NMI & ARI & Time(s) \\
+\midrule
+AllFeatures & 10 & 0.9108 & 0.9247 & 0.8375 & 0.000 \\
+AllFeatures & 20 & 0.9108 & 0.9247 & 0.8375 & 0.000 \\
+AllFeatures & 50 & 0.9108 & 0.9247 & 0.8375 & 0.000 \\
+AllFeatures & 100 & 0.9108 & 0.9247 & 0.8375 & 0.000 \\
+LaplacianScore & 10 & 0.8216 & 0.8736 & 0.7487 & 0.008 \\
+LaplacianScore & 20 & 0.7840 & 0.8483 & 0.7012 & 0.008 \\
+LaplacianScore & 50 & 0.7981 & 0.8642 & 0.7359 & 0.008 \\
+LaplacianScore & 100 & 0.8028 & 0.8723 & 0.7441 & 0.008 \\
+MRFS & 10 & 0.7887 & 0.8741 & 0.7475 & 1.448 \\
+MRFS & 20 & 0.9108 & 0.9122 & 0.8336 & 1.448 \\
+MRFS & 50 & 0.9061 & 0.9105 & 0.8267 & 1.448 \\
+MRFS & 100 & 0.9108 & 0.9191 & 0.8388 & 1.448 \\
+PCA & 10 & 0.8404 & 0.8943 & 0.7821 & 0.007 \\
+PCA & 20 & 0.9108 & 0.9247 & 0.8375 & 0.009 \\
+PCA & 50 & 0.9108 & 0.9247 & 0.8375 & 0.010 \\
+PCA & 100 & 0.9108 & 0.9247 & 0.8375 & 0.016 \\
+\bottomrule
+\end{tabular}
+\end{table}

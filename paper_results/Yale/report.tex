@@ -1,0 +1,51 @@
+\documentclass[UTF8]{ctexart}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{geometry}
+\geometry{a4paper, margin=2.5cm}
+\title{基于流形正则化回归的无监督特征选择实验报告}
+\author{ }
+\date{ }
+\begin{document}
+\maketitle
+\begin{abstract}
+本文针对无监督高维数据特征选择问题，实现并评估了基于流形正则化回归的特征选择方法。方法通过图拉普拉斯正则项保持样本局部结构，并利用 $\ell_{2,1}$ 正则化实现特征级稀疏。实验使用 KMeans 聚类的 ACC、NMI 和 ARI 作为评价指标，并与 PCA 和 Laplacian Score 基线方法进行对比。
+\end{abstract}
+\section{引言}
+高维数据中常包含冗余特征和噪声特征，直接使用全部特征会增加计算成本并影响聚类效果。在无监督场景下，由于缺少类别标签，特征选择需要依赖数据自身的几何结构。本文采用流形正则化回归模型，在保持局部邻域结构的同时学习稀疏特征权重。
+\section{方法}
+给定数据矩阵 $X \in \mathbb{R}^{n \times d}$，MRFS 的优化目标为
+\begin{equation}
+\min_W \|XW-F\|_F^2 + \alpha \operatorname{Tr}(W^T X^T L X W) + \beta \|W\|_{2,1}.
+\end{equation}
+其中 $F$ 为由图谱嵌入得到的潜在结构表示，$L$ 为图拉普拉斯矩阵。通过迭代重加权最小二乘法求解 $W$，并根据 $W$ 的行范数对特征进行排序。
+\section{实验设置}
+实验数据集为 Yale。样本数为 165，原始特征维度为 1024，KMeans 聚类簇数为 15。本文比较的 top-$k$ 设置为 10,20,50,100。
+对比方法包括 MRFS、PCA 和 Laplacian Score。评价指标包括聚类准确率 ACC、标准化互信息 NMI 和调整兰德指数 ARI。
+\section{实验结果}
+\input{experiment_table.tex}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.8\linewidth]{topk_acc.png}
+\caption{不同 top-$k$ 下的 ACC 对比}
+\label{fig:topk_acc}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.8\linewidth]{topk_nmi.png}
+\caption{不同 top-$k$ 下的 NMI 对比}
+\label{fig:topk_nmi}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.8\linewidth]{topk_ari.png}
+\caption{不同 top-$k$ 下的 ARI 对比}
+\label{fig:topk_ari}
+\end{figure}
+\section{结果分析}
+从 ACC 指标看，最佳结果由 PCA 在 top-$k$=20 时取得，ACC 为 0.5333，NMI 为 0.6049，ARI 为 0.3737。不同 top-$k$ 的结果反映了特征数量对聚类性能的影响：特征过少可能导致信息不足，特征过多则可能引入冗余和噪声。
+各方法最佳 ACC 分别为：AllFeatures top-$k$=10, ACC=0.5030；LaplacianScore top-$k$=20, ACC=0.4182；MRFS top-$k$=20, ACC=0.4667；PCA top-$k$=20, ACC=0.5333。
+\section{结论}
+实验表明，基于流形结构和稀疏正则化的特征选择方法可以为无监督聚类任务提供有效的低维特征子集。后续工作可加入更多数据集、更多基线方法，并进一步分析参数 $\alpha$ 和 $\beta$ 对结果的影响。
+\end{document}

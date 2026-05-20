@@ -1,0 +1,21 @@
+\begin{table}[htbp]
+\centering
+\caption{???????? ACC ??}
+\label{tab:optimized_acc}
+\begin{tabular}{lllrr}
+\toprule
+Dataset & Evaluation & Best Method & ACC & Extra \\
+\midrule
+JAFFE & Clustering & KMeans + minmax\_l2\_pca20 & 0.9906 & NMI=0.9862, ARI=0.9791 \\
+JAFFE & Classification & LDA & 1.0000 & $\pm$0.0000 \\
+MNIST & Clustering & SpectralClustering + minmax\_pca20 & 0.7203 & NMI=0.7179, ARI=0.5795 \\
+MNIST & Classification & PCA+SVM & 0.9223 & $\pm$0.0090 \\
+TOX\_171 & Clustering & Agglomerative + std\_l2\_pca100 & 0.6199 & NMI=0.5003, ARI=0.3875 \\
+TOX\_171 & Classification & SVM-RBF & 0.9062 & $\pm$0.0630 \\
+Yale & Clustering & SpectralClustering + std\_l2\_pca100 & 0.6364 & NMI=0.6344, ARI=0.4132 \\
+Yale & Classification & LDA & 0.8485 & $\pm$0.0469 \\
+lung & Clustering & Agglomerative + std\_pca100 & 0.9458 & NMI=0.7992, ARI=0.8639 \\
+lung & Classification & LDA & 0.9704 & $\pm$0.0246 \\
+\bottomrule
+\end{tabular}
+\end{table}

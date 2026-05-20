@@ -1,0 +1,309 @@
+\documentclass[UTF8]{ctexart}
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{float}
+
+\geometry{a4paper, margin=2.5cm}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    urlcolor=blue,
+    citecolor=black
+}
+
+\title{基于流形正则化回归的无监督特征选择方法研究}
+\author{}
+\date{}
+
+\begin{document}
+\pagestyle{empty}
+\maketitle
+\thispagestyle{empty}
+
+\begin{center}
+\textbf{摘要}
+\end{center}
+
+高维数据中通常包含大量冗余特征和噪声特征，直接使用全部特征不仅会增加计算成本，也可能降低后续聚类分析的稳定性。针对无监督场景下缺少类别标签指导的问题，本文实现并分析了一种基于流形正则化回归的特征选择方法（Manifold-Regularized Regression-based Feature Selection, MRFS）。该方法首先通过 $k$ 近邻图刻画样本局部几何结构，并利用图拉普拉斯矩阵生成潜在结构表示；随后建立回归模型，使原始特征映射后的结果逼近该潜在表示；最后引入 $\ell_{2,1}$ 范数正则化，使特征映射矩阵按行稀疏，从而实现特征选择。优化求解方面，本文采用迭代重加权最小二乘法求解非光滑稀疏项，并根据权重矩阵的行范数对特征进行排序。实验在 JAFFE、lung、MNIST、TOX\_171 和 Yale 五个数据集上进行，以 KMeans 聚类后的 ACC、NMI 和 ARI 作为评价指标，并与 PCA、Laplacian Score 和全特征基线进行对比。实验结果表明，MRFS 在部分数据集上能够取得具有竞争力的聚类效果，但不同数据集上的表现存在差异，说明无监督特征选择方法对数据结构和参数设置较为敏感。
+
+\textbf{关键词：}无监督特征选择；流形正则化；图拉普拉斯；$\ell_{2,1}$ 范数；KMeans 聚类
+\newpage
+\section{引言}
+
+随着数据采集技术的发展，图像、生物信息、文本和传感器等领域中经常出现高维数据。高维数据虽然包含丰富信息，但也带来了维度灾难、计算开销增加、距离度量退化和模型解释性下降等问题。对于聚类等无监督学习任务而言，高维空间中的冗余特征和噪声特征可能掩盖样本的真实结构，使聚类结果不稳定。因此，在进行聚类分析之前选择一组具有代表性的特征，是高维数据分析中的重要问题。
+
+特征选择方法通常可以分为监督特征选择和无监督特征选择。监督特征选择可以利用类别标签衡量特征与类别之间的相关性，而无监督特征选择不能使用标签信息，只能依赖样本之间的内在结构。因此，无监督特征选择的关键在于如何从数据本身恢复潜在结构，并选择能够保持这种结构的特征。
+
+本文关注一种基于流形正则化回归的无监督特征选择方法。其核心思想是：高维数据虽然位于原始高维空间中，但样本往往分布在低维流形附近；如果两个样本在原始空间中互为近邻，那么在选中特征构成的子空间中也应保持相近关系。基于这一思想，本文使用 $k$ 近邻图描述样本局部结构，利用图拉普拉斯矩阵构造流形正则项，并通过 $\ell_{2,1}$ 范数约束实现特征级稀疏。
+
+本文主要工作包括：
+
+\begin{enumerate}
+    \item 实现 MRFS 无监督特征选择模型，并给出优化求解过程；
+    \item 实现 PCA、Laplacian Score 和全特征基线，用于对比实验；
+    \item 在多个公开 `.mat` 数据集上使用 KMeans 聚类进行评价；
+    \item 生成实验指标、可视化图像和 \LaTeX{} 表格，便于论文撰写。
+\end{enumerate}
+
+项目代码将上传至 Git 仓库，链接为：\url{https://github.com/your-name/your-repository}。
+
+\section{相关工作}
+
+\subsection{特征选择方法}
+
+特征选择旨在从原始特征集合中选出一个子集，以降低数据维度并保留主要判别或结构信息。按照是否依赖后续学习模型，特征选择方法通常可分为过滤式、包裹式和嵌入式方法。过滤式方法直接根据统计准则为特征打分，计算效率较高；包裹式方法通过反复训练模型评价特征子集，通常效果较好但计算代价较大；嵌入式方法则将特征选择过程融入模型训练过程。
+
+在无监督场景中，常见方法包括方差选择、Laplacian Score、谱特征选择以及基于稀疏学习的特征选择方法。其中 Laplacian Score 通过图结构衡量单个特征保持局部邻域关系的能力，分数越低表示该特征越能保持局部结构。与单变量打分方法相比，基于稀疏回归的方法能够同时考虑多个特征之间的联合作用。
+
+\subsection{流形学习与图正则化}
+
+流形学习假设高维数据存在低维内在结构。常见方法如 Laplacian Eigenmaps、Locally Linear Embedding 和谱聚类等，均利用样本间的邻域图刻画局部结构。图拉普拉斯矩阵是流形学习中的核心工具，可以通过二次型惩罚相邻样本在嵌入空间中的距离，从而保持局部平滑性。
+
+本文所采用的 MRFS 方法将图拉普拉斯正则项引入回归模型中，使选中特征不仅能够拟合潜在结构表示，还能够保持样本局部流形关系。
+
+\subsection{稀疏正则化}
+
+稀疏正则化常用于特征选择。$\ell_1$ 范数可以促使单个权重稀疏，而 $\ell_{2,1}$ 范数可以促使矩阵按行稀疏。对于特征选择问题，权重矩阵的一行对应一个原始特征，如果某一行整体趋近于零，则说明该特征对所有潜在维度贡献较小，可以被剔除。因此，$\ell_{2,1}$ 范数非常适合用于多输出回归形式的特征选择。
+
+\section{方法}
+
+\subsection{问题定义}
+
+设数据矩阵为
+
+\begin{equation}
+X = [x_1, x_2, \ldots, x_n]^T \in \mathbb{R}^{n \times d},
+\end{equation}
+
+其中 $n$ 为样本数，$d$ 为原始特征维度。无监督特征选择的目标是从 $d$ 个原始特征中选出 $k$ 个重要特征，使得所选特征能够尽可能保留数据的潜在结构。
+
+\subsection{图构建与潜在表示}
+
+首先对数据进行标准化处理，然后基于样本欧氏距离构建 $k$ 近邻图。若样本 $x_i$ 与 $x_j$ 存在近邻关系，则使用热核函数定义边权：
+
+\begin{equation}
+S_{ij} = \exp\left(-\frac{\|x_i-x_j\|_2^2}{\sigma}\right),
+\end{equation}
+
+其中 $\sigma$ 由样本距离的中位数估计。相似矩阵 $S$ 被对称化后，定义度矩阵 $D$ 和图拉普拉斯矩阵：
+
+\begin{equation}
+D_{ii} = \sum_j S_{ij}, \quad L = D - S.
+\end{equation}
+
+代码中默认使用归一化图拉普拉斯：
+
+\begin{equation}
+L_{\text{norm}} = D^{-\frac{1}{2}} L D^{-\frac{1}{2}}.
+\end{equation}
+
+随后对图拉普拉斯矩阵进行特征分解，取最小非平凡特征值对应的若干特征向量，得到潜在结构表示 $F$。
+
+\subsection{MRFS 优化模型}
+
+MRFS 的优化目标为：
+
+\begin{equation}
+\min_W \|XW - F\|_F^2
++ \alpha \operatorname{Tr}(W^T X^T L X W)
++ \beta \|W\|_{2,1}.
+\end{equation}
+
+其中，$W \in \mathbb{R}^{d \times c}$ 是特征映射矩阵，$c$ 为潜在维度或聚类数。目标函数由三部分组成：
+
+\begin{itemize}
+    \item 回归拟合项 $\|XW-F\|_F^2$：使原始特征经过线性映射后逼近潜在结构表示；
+    \item 流形正则项 $\operatorname{Tr}(W^T X^T L X W)$：保持样本局部邻域结构；
+    \item 稀疏正则项 $\|W\|_{2,1}$：促使 $W$ 按行稀疏，实现特征选择。
+\end{itemize}
+
+$\alpha$ 控制流形正则强度，$\beta$ 控制稀疏约束强度。
+
+\subsection{优化求解}
+
+由于 $\ell_{2,1}$ 范数是非光滑项，本文采用迭代重加权最小二乘法求解。$\ell_{2,1}$ 范数定义为：
+
+\begin{equation}
+\|W\|_{2,1} = \sum_{i=1}^{d} \|W_i\|_2,
+\end{equation}
+
+其中 $W_i$ 表示 $W$ 的第 $i$ 行。第 $t$ 轮迭代中，根据当前权重矩阵构造对角矩阵 $G$：
+
+\begin{equation}
+G_{ii} = \frac{1}{2\max(\|W_i\|_2,\varepsilon)}.
+\end{equation}
+
+然后求解线性方程：
+
+\begin{equation}
+\left(X^T X + \alpha X^T L X + \beta G + \lambda I\right)W = X^T F,
+\end{equation}
+
+其中 $\lambda I$ 为很小的岭正则项，用于增强数值稳定性。当特征维度较高时，代码中使用对偶形式求解，以避免直接求解大规模 $d \times d$ 线性系统。
+
+迭代停止条件为：
+
+\begin{equation}
+\frac{\|W^{(t+1)} - W^{(t)}\|_F}{\max(1,\|W^{(t)}\|_F)} < \tau,
+\end{equation}
+
+或达到最大迭代次数。最终使用 $\|W_i\|_2$ 作为第 $i$ 个特征的重要性分数，并选择分数最高的前 $k$ 个特征。
+
+\section{实验}
+
+\subsection{实验设置}
+
+实验使用五个 `.mat` 数据集：JAFFE、lung、MNIST、TOX\_171 和 Yale。每个数据集包含特征矩阵 `fea` 和标签向量 `gnd`。需要强调的是，标签不参与 MRFS、PCA 和 Laplacian Score 的特征学习过程，仅用于最终计算聚类评价指标。
+
+对比方法包括：
+
+\begin{itemize}
+    \item \textbf{MRFS}：本文实现的流形正则化回归特征选择方法；
+    \item \textbf{PCA}：主成分分析，作为常用降维基线；
+    \item \textbf{Laplacian Score}：基于图结构的无监督特征打分方法；
+    \item \textbf{AllFeatures}：使用全部原始特征，不做特征选择。
+\end{itemize}
+
+不同方法得到特征子集或低维表示后，使用 KMeans 进行聚类。聚类数设为真实类别数。评价指标包括 ACC、NMI 和 ARI。ACC 通过匈牙利算法匹配聚类编号与真实类别编号后计算。
+
+主要参数设置如下：
+
+\begin{itemize}
+    \item top-$k$：10、20、50、100；
+    \item 近邻数：5；
+    \item MRFS 参数：$\alpha=1.0$，$\beta=0.1$；
+    \item KMeans 初始化次数：20；
+    \item 随机种子：42。
+\end{itemize}
+
+实验代码和结果生成脚本位于 Git 仓库：\url{https://github.com/your-name/your-repository}。
+
+\subsection{评价指标}
+
+聚类准确率 ACC 定义为：
+
+\begin{equation}
+ACC = \frac{1}{n}\sum_{i=1}^{n}\mathbb{I}(y_i = map(\hat{y}_i)),
+\end{equation}
+
+其中 $\hat{y}_i$ 为聚类标签，$y_i$ 为真实标签，$map(\cdot)$ 表示通过匈牙利算法得到的最佳标签映射。
+
+NMI 用于衡量聚类结果与真实标签之间的互信息归一化程度，ARI 用于衡量聚类划分与真实划分之间的一致性，并对随机划分进行了校正。
+
+\subsection{实验结果}
+
+表 \ref{tab:best_results} 给出了每个数据集上的最佳结果。
+
+\begin{table}[H]
+\centering
+\caption{各数据集上的最佳聚类结果}
+\label{tab:best_results}
+\begin{tabular}{llrrrr}
+\toprule
+数据集 & 最佳方法 & Top-$k$ & ACC & NMI & ARI \\
+\midrule
+JAFFE & AllFeatures & 10 & 0.9108 & 0.9247 & 0.8375 \\
+lung & PCA & 20 & 0.8079 & 0.6773 & 0.5542 \\
+MNIST & PCA & 50 & 0.4940 & 0.4568 & 0.3289 \\
+TOX\_171 & Laplacian Score & 10 & 0.5673 & 0.3245 & 0.2322 \\
+Yale & PCA & 20 & 0.5333 & 0.6049 & 0.3737 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+从表中可以看出，不同数据集上的最佳方法并不完全相同。JAFFE 数据集整体聚类效果较好，最高 ACC 达到 0.9108；lung 数据集上 PCA 表现较优，最高 ACC 为 0.8079；MNIST、TOX\_171 和 Yale 数据集上的 KMeans 聚类 ACC 相对较低，说明这些数据在当前特征表示和聚类设置下类别结构并不容易被 KMeans 直接恢复。
+
+\subsection{方法对比分析}
+
+MRFS 在 JAFFE 数据集上能够达到较高准确率，并在部分 top-$k$ 设置下接近或达到 PCA 和全特征基线的效果。这表明在局部流形结构较清晰的数据上，流形正则化和稀疏特征选择能够有效保留样本结构。
+
+然而，在 MNIST 和 Yale 数据集上，PCA 的表现优于 MRFS 和 Laplacian Score。这可能有以下原因：
+
+\begin{enumerate}
+    \item PCA 保留全局方差结构，而图像数据中的主要类别差异可能与全局低维方向相关；
+    \item MRFS 依赖 $k$ 近邻图质量，当高维距离不能准确反映样本语义相似性时，图结构可能影响特征选择效果；
+    \item KMeans 假设簇近似球形，而真实类别分布可能更复杂；
+    \item 固定参数 $\alpha$、$\beta$ 和近邻数不一定适合所有数据集。
+\end{enumerate}
+
+因此，实验结果说明 MRFS 并非在所有数据集上都优于 PCA 或 Laplacian Score，但其提供了一种具有明确数学建模意义的无监督特征选择框架。
+
+\subsection{可视化结果}
+
+代码会自动生成不同 top-$k$ 下 ACC、NMI 和 ARI 的变化曲线。图 \ref{fig:jaffe_curves} 至图 \ref{fig:yale_curves} 展示了五个数据集上的聚类评价指标随特征数变化的情况，图 \ref{fig:optimized_results} 展示了进一步调优后的聚类和分类准确率结果。
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.32\textwidth]{paper_results/JAFFE/topk_acc.png}
+    \includegraphics[width=0.32\textwidth]{paper_results/JAFFE/topk_nmi.png}
+    \includegraphics[width=0.32\textwidth]{paper_results/JAFFE/topk_ari.png}
+    \caption{JAFFE 数据集不同 top-$k$ 下的聚类性能变化}
+    \label{fig:jaffe_curves}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.32\textwidth]{paper_results/lung/topk_acc.png}
+    \includegraphics[width=0.32\textwidth]{paper_results/lung/topk_nmi.png}
+    \includegraphics[width=0.32\textwidth]{paper_results/lung/topk_ari.png}
+    \caption{lung 数据集不同 top-$k$ 下的聚类性能变化}
+    \label{fig:lung_curves}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.32\textwidth]{paper_results/MNIST/topk_acc.png}
+    \includegraphics[width=0.32\textwidth]{paper_results/MNIST/topk_nmi.png}
+    \includegraphics[width=0.32\textwidth]{paper_results/MNIST/topk_ari.png}
+    \caption{MNIST 数据集不同 top-$k$ 下的聚类性能变化}
+    \label{fig:mnist_curves}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.32\textwidth]{paper_results/TOX_171/topk_acc.png}
+    \includegraphics[width=0.32\textwidth]{paper_results/TOX_171/topk_nmi.png}
+    \includegraphics[width=0.32\textwidth]{paper_results/TOX_171/topk_ari.png}
+    \caption{TOX\_171 数据集不同 top-$k$ 下的聚类性能变化}
+    \label{fig:tox_curves}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.32\textwidth]{paper_results/Yale/topk_acc.png}
+    \includegraphics[width=0.32\textwidth]{paper_results/Yale/topk_nmi.png}
+    \includegraphics[width=0.32\textwidth]{paper_results/Yale/topk_ari.png}
+    \caption{Yale 数据集不同 top-$k$ 下的聚类性能变化}
+    \label{fig:yale_curves}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.48\textwidth]{optimized_results/best_clustering_acc.png}
+    \includegraphics[width=0.48\textwidth]{optimized_results/best_classification_accuracy.png}
+    \caption{调优后最佳聚类准确率与分类准确率}
+    \label{fig:optimized_results}
+\end{figure}
+
+\section{结论}
+
+本文实现并分析了一种基于流形正则化回归的无监督特征选择方法。该方法通过图拉普拉斯正则项保持样本局部几何结构，并利用 $\ell_{2,1}$ 范数实现特征级稀疏。优化求解方面，本文采用迭代重加权最小二乘法，并针对高维小样本数据加入对偶求解形式，提高了实验效率。
+
+实验结果表明，MRFS 在部分数据集上具有较好的特征选择能力，尤其在 JAFFE 数据集上能够取得较高聚类准确率。但在 MNIST、Yale 等数据集上，PCA 等基线方法表现更强，说明无监督特征选择方法对数据分布、图构建方式和聚类模型假设较为敏感。总体而言，MRFS 的优势在于模型结构清晰，能够同时考虑回归拟合、流形保持和特征稀疏；不足在于参数选择和图结构质量对结果影响较大。
+
+后续工作可以从以下方面改进：
+
+\begin{itemize}
+    \item 对 $\alpha$、$\beta$ 和近邻数进行系统参数搜索；
+    \item 多次运行 KMeans 并报告均值和标准差；
+    \item 引入更多无监督特征选择基线方法；
+    \item 将 KMeans 替换为谱聚类或高斯混合模型等更灵活的聚类方法；
+    \item 在监督分类任务中进一步分析所选特征的判别能力。
+\end{itemize}
+
+\end{document}
